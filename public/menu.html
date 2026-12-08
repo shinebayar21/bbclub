@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0a0610">
+<title>Цэс</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+main{max-width:560px;padding-bottom:170px}
+.top{text-align:center;padding:26px 10px 8px}
+.top h1{font-size:38px;margin:0}
+.tw{display:flex;justify-content:center;align-items:center;gap:4px}.tw .dancer{height:150px;flex:none}.tw .dancer.r{transform:scaleX(-1)}
+.it{display:flex;align-items:center;gap:10px;background:#170d21cc;backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.it b{flex:1;font-size:17px}
+.it small{color:var(--gold);display:block;font-size:15px;font-weight:400}
+.it small.d{color:var(--mute);font-size:13px}
+.it button{width:42px;height:42px;border-radius:50%;font-size:22px;padding:0}
+.it .q{min-width:22px;text-align:center;font-weight:800}
+.foot{z-index:3;position:fixed;left:0;right:0;bottom:0;padding:10px 12px;background:#0d0714f2;border-top:1px solid var(--line)}
+.foot .in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.foot .r{display:flex;gap:8px}
+.foot button{padding:14px 14px;font-size:16px}
+.foot .primary{flex:1}
+.foot select{padding:12px}
+.sumline{display:flex;justify-content:space-between;font-size:18px}
+.sumline b{color:var(--gold)}
+</style>
+</head>
+<body>
+<div id="decor"></div>
+<main id="m" style="position:relative;z-index:1"><div class="top"><h1 class="neon">BB club</h1></div></main>
+<div class="foot" id="foot" style="display:none"><div class="in" id="fin"></div></div>
+<div id="toast"></div>
+<script src="/decor.js"></script>
+<script>
+// Нэг л QR: хэн ч, хаанаас ч уншуулаад цэс үзнэ. Захиалах бол ширээгээ өөрөө сонгоно (зөөгч баталгаажуулна).
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => (Math.round(n) || 0).toLocaleString('en-US') + '₮';
+const CAT = { set: 'Сет', drink: 'Уух юм', food: 'Хоол', tip: 'Tip', other: 'Бусад' };
+let M = null, cart = {}, busy = false, place = '';
+function toast(x) { const el = document.getElementById('toast'); el.textContent = x; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 3500); }
+function draw() {
+  let h = `<div class="top"><div class="tw">${DANCER()}<div><h1 class="neon">${esc(M.club)}</h1><div class="mute">Цэс</div></div>${DANCER('r', '-3.5s')}</div></div>`;
+  for (const k of Object.keys(CAT)) {
+    const list = M.products.filter(p => p.cat === k);
+    if (list.length) h += `<div class="sect">${CAT[k]}</div>` + list.map(p => `<div class="it"><b>${esc(p.name)}${p.desc ? `<small class="d">${esc(p.desc)}</small>` : ''}<small>${fmt(p.price)}</small></b>
+      ${cart[p.id] ? `<button onclick="add(${p.id},-1)">−</button><span class="q">${cart[p.id]}</span>` : ''}<button class="primary" onclick="add(${p.id},1)">+</button></div>`).join('');
+  }
+  document.getElementById('m').innerHTML = h;
+  const sum = M.products.reduce((a, p) => a + (cart[p.id] || 0) * p.price, 0);
+  let f = sum ? `<div class="sumline"><span>Сонгосон</span><b>${fmt(sum)}</b></div>` : '';
+  if (M.ordering) f += `<select id="pl" onchange="place=this.value"><option value="">— Ширээгээ сонгоно уу —</option>${M.places.map(p => `<option value="${p.id}" ${String(p.id) === String(place) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <div class="r"><button class="ghost" onclick="send(true)">🔔 Зөөгч дуудах</button>${sum ? '<button class="primary" onclick="send(false)">Захиалах</button>' : ''}</div>`;
+  else if (sum) f += '<div class="mute" style="text-align:center">Захиалгаа зөөгчид хэлнэ үү</div>';
+  document.getElementById('fin').innerHTML = f;
+  document.getElementById('foot').style.display = f ? '' : 'none';
+}
+function add(id, d) { cart[id] = Math.min(20, Math.max(0, (cart[id] || 0) + d)); if (!cart[id]) delete cart[id]; draw(); }
+async function send(call) {
+  if (busy) return;
+  if (!place) return toast('Эхлээд ширээгээ сонгоно уу');
+  busy = true;
+  try {
+    const r = await fetch('/api/qr/order', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ place_id: +place, call, items: Object.entries(cart).map(([product_id, qty]) => ({ product_id: +product_id, qty })) }) });
+    const j = await r.json();
+    if (!r.ok) toast(j.error || 'Алдаа гарлаа');
+    else { if (!call) cart = {}; toast(call ? 'Зөөгч удахгүй ирнэ 🔔' : 'Захиалга илгээгдлээ. Зөөгч ирж баталгаажуулна ✓'); draw(); }
+  } catch { toast('Сүлжээний алдаа'); }
+  busy = false;
+}
+fetch('/api/qr/menu').then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error); M = j; document.title = j.club + ' — цэс'; draw(); })
+  .catch(e => document.getElementById('m').innerHTML += `<p class="bad" style="text-align:center">${esc(e.message || 'Цэс ачаалагдсангүй')}</p>`);
+</script>
+</body>
+</html>

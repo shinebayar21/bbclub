@@ -1,0 +1,16 @@
+# BB club POS — зогсоох: docker compose stop | асаах: docker compose up -d | лог: docker compose logs -f
+services:
+  bbclub:
+    image: node:24-slim
+    container_name: bbclub
+    working_dir: /app
+    command: node server.js
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Ulaanbaatar
+      PORT: "3300"
+      DATA_DIR: /app/data
+    volumes:
+      - ./:/app
+    ports:
+      - "3300:3300"
